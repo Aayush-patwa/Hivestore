@@ -1,0 +1,5 @@
+fastapi==0.167.0
+uvicorn[standard]==0.56.0
+httpx==0.29.0
+PyJWT==2.15.1
+boto3==1.44.23

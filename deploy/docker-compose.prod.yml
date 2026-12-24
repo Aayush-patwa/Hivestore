@@ -1,0 +1,80 @@
+# Production stack, pulled from GHCR by deploy.sh. Secrets come from ./.env (never committed).
+name: hivestore
+
+x-node: &node
+  image: ${IMAGE_PREFIX}/backend:${TAG}
+  restart: unless-stopped
+  command: ["uvicorn", "hivestore.node.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)"]
+    interval: 5s
+    timeout: 3s
+    retries: 12
+
+services:
+  node1: { <<: *node, environment: { NODE_ID: node1, CLUSTER_TOKEN: "${CLUSTER_TOKEN:?set in .env}" }, volumes: ["node1-data:/data"] }
+  node2: { <<: *node, environment: { NODE_ID: node2, CLUSTER_TOKEN: "${CLUSTER_TOKEN:?set in .env}" }, volumes: ["node2-data:/data"] }
+  node3: { <<: *node, environment: { NODE_ID: node3, CLUSTER_TOKEN: "${CLUSTER_TOKEN:?set in .env}" }, volumes: ["node3-data:/data"] }
+  node4: { <<: *node, environment: { NODE_ID: node4, CLUSTER_TOKEN: "${CLUSTER_TOKEN:?set in .env}" }, volumes: ["node4-data:/data"] }
+
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${MINIO_USER:?set in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_PASSWORD:?set in .env}
+    volumes: ["minio-data:/data"]
+
+  coordinator:
+    image: ${IMAGE_PREFIX}/backend:${TAG}
+    restart: unless-stopped
+    environment:
+      HIVESTORE_ENV: production            # refuses to boot with dev secrets
+      NODES: node1=http://node1:8000,node2=http://node2:8000,node3=http://node3:8000
+      STANDBY_NODES: node4=http://node4:8000
+      CLUSTER_TOKEN: ${CLUSTER_TOKEN:?set in .env}
+      JWT_SECRET: ${JWT_SECRET:?set in .env}
+      CHUNK_SIZE: ${CHUNK_SIZE:-1048576}
+      COLD_BACKEND: s3
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: ${MINIO_USER:?set in .env}
+      S3_SECRET_KEY: ${MINIO_PASSWORD:?set in .env}
+      COLD_AFTER: ${COLD_AFTER:-3600}
+    volumes: ["coordinator-data:/data"]
+    depends_on:
+      node1: { condition: service_healthy }
+      node2: { condition: service_healthy }
+      node3: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  dashboard:
+    image: ${IMAGE_PREFIX}/dashboard:${TAG}
+    restart: unless-stopped
+    ports: ["127.0.0.1:8080:80"]        # local only: used by deploy.sh health check, public traffic goes via Caddy
+    depends_on:
+      coordinator: { condition: service_healthy }
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}   # set to your domain for automatic HTTPS
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on: [dashboard]
+
+volumes:
+  node1-data:
+  node2-data:
+  node3-data:
+  node4-data:
+  minio-data:
+  coordinator-data:
+  caddy-data:

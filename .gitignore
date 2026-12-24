@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.devdata/
+*.db
+cold-store/
+node_modules/
+dashboard/dist/
+.env
