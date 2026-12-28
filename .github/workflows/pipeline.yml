@@ -61,6 +61,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install httpx
+      - name: Validate compose file
+        run: docker compose version && docker compose config -q
       - name: Build and start the full stack (coordinator, 3 nodes, MinIO, dashboard)
         run: docker compose up -d --build --wait --wait-timeout 180
       - name: Smoke test, including killing a node mid-flight
@@ -72,24 +74,28 @@ jobs:
         if: always()
         run: docker compose down -v
 
-  scan:
-    name: Security · image vulnerability scan
+  security:
+    name: Security · dependency audit
     needs: [backend]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -f docker/Dockerfile.backend -t hivestore-backend:scan .
-      - uses: aquasecurity/trivy-action@0.28.0
+      - uses: actions/setup-python@v5
         with:
-          image-ref: hivestore-backend:scan
-          severity: CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
+          python-version: "3.12"
+      - name: Python dependencies (PyPA pip-audit, no third-party action)
+        run: pip install pip-audit && pip-audit -r requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Dashboard production dependencies
+        working-directory: dashboard
+        run: npm audit --omit=dev --audit-level=high
 
   publish:
     name: Publish images to GHCR
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [e2e, scan]
+    needs: [e2e, security]
     runs-on: ubuntu-latest
     permissions:
       contents: read

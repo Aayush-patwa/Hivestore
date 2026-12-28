@@ -1,6 +1,24 @@
 version: 2
+# Weekly, but wait 7 days after a release before proposing it (guards against freshly compromised releases),
+# and never more than 3 open PRs at a time.
 updates:
-  - { package-ecosystem: pip, directory: "/", schedule: { interval: weekly } }
-  - { package-ecosystem: npm, directory: "/dashboard", schedule: { interval: weekly } }
-  - { package-ecosystem: github-actions, directory: "/", schedule: { interval: weekly } }
-  - { package-ecosystem: docker, directory: "/docker", schedule: { interval: weekly } }
+  - package-ecosystem: pip
+    directory: "/"
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 3
+  - package-ecosystem: npm
+    directory: "/dashboard"
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 3
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 3
+  - package-ecosystem: docker
+    directory: "/docker"
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 3
